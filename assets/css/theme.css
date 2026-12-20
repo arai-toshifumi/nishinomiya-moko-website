@@ -1272,10 +1272,31 @@ body {
         margin: -30px -25px 25px;
     }
 
+    /* 沿革（スマホ）: 日付の欄を、全部の行で同じ幅にする。
+       行ごとに幅を決める組み方（flex）だと、月が2けたの行だけ欄が広がり、
+       点と縦の線が右にずれる。表の列として組むと、いちばん長い日付に合わせた
+       同じ幅が全部の行に付く（文字を大きくしている端末でもそろう）。 */
+    .history-table tr {
+        display: table-row;
+    }
+
+    .history-table th,
+    .history-table td {
+        display: table-cell;
+        vertical-align: top;
+    }
+
     .history-table th {
-        flex: 0 0 104px;
+        width: 104px;
         padding-right: 20px;
         font-size: 0.9rem;
+    }
+
+    /* 日付の欄が広がった分（約6.5px）だけ、線と本文のあいだを詰める（30px → 23px）。
+       本文の欄の幅を直す前より狭くしないため（行の折り返しを増やさない）。 */
+    .history-table td {
+        width: auto;
+        padding-left: 23px;
     }
 
     .link-card.has-photo img {
