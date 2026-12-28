@@ -17,6 +17,10 @@ on:
         description: '試し（取り込めるかだけ確かめる。公開しない）'
         type: boolean
         default: true
+      test_deploy:
+        description: '試しのとき、公開の起動（いまの main をそのまま出し直す）ができるかも確かめる'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -69,6 +73,8 @@ jobs:
           grep -q 'id="power"' community-disaster/infrastructure/index.html
           test -f assets/img/power-diagram-2026-12.webp
           git log --oneline -3
+          # main へ書き込めるかを、書き込まずに確かめる
+          git push --dry-run origin HEAD:main
 
       - name: 9:00（日本時間）まで待つ（予約の回だけ）
         if: env.SKIP != '1' && github.event_name == 'schedule'
@@ -79,6 +85,10 @@ jobs:
           echo "wait=${wait}s"
           if [ "$wait" -gt 0 ] && [ "$wait" -lt 3000 ]; then sleep "$wait"; fi
 
+      - name: 公開の起動ができるか確かめる（試しの回だけ・いまの main をそのまま出し直す）
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run == true && inputs.test_deploy == true
+        run: gh workflow run static.yml --ref main
+
       - name: 公開する
         if: env.SKIP != '1' && (github.event_name == 'schedule' || inputs.dry_run == false)
         run: |
@@ -88,12 +98,14 @@ jobs:
       - name: 公開されたか確かめる
         if: env.SKIP != '1' && (github.event_name == 'schedule' || inputs.dry_run == false)
         run: |
-          for i in $(seq 1 30); do
+          for i in $(seq 1 36); do
             if curl -fsS --compressed "https://www.nishinomiyamoko.net/news/?t=$(date +%s)" | grep -q 'id="news-power"'; then
               echo "公開を確認（$(TZ=Asia/Tokyo date '+%F %T') 日本時間）"
               exit 0
             fi
+            # 4分たっても出ないときは、公開の起動をやり直す（まれに1回めが失敗するため）
+            if [ "$i" -eq 12 ] || [ "$i" -eq 24 ]; then gh workflow run static.yml --ref main || true; fi
             sleep 20
           done
-          echo "10分たっても、公開中のお知らせに記事が出ていない"
+          echo "12分たっても、公開中のお知らせに記事が出ていない"
           exit 1
