@@ -1,0 +1,99 @@
+# 2027-02-01 09:00（日本時間）に、掲載案のブランチ preview/power-2027-02 を main に取り込んで公開する（1回だけ）。
+# 対象: モコ鈴蘭台店の蓄電池・太陽光発電設備の掲載（社長の承認 2026-12-28）。
+# 取りやめるとき・日を変えるとき: このファイルを消す（または Actions の画面でこのワークフローを無効にする）。
+# 公開が済んだら、このファイルとブランチは消してよい。
+name: Scheduled publish 2027-02-01 (power)
+
+on:
+  schedule:
+    # 2027-01-31 23:40 UTC = 2027-02-01 08:40（日本時間）。GitHub の予約は開始が遅れることがあるので早めに起こし、9:00 まで待ってから公開する
+    - cron: '40 23 31 1 *'
+    # 予備（1回めが起きなかったときのため。取り込み済みなら何もしない）: 9:10 と 10:00（日本時間）
+    - cron: '10 0 1 2 *'
+    - cron: '0 1 1 2 *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '試し（取り込めるかだけ確かめる。公開しない）'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: scheduled-publish-power
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BRANCH: preview/power-2027-02
+      PUBLISH_DAY: '2027-02-01'
+      PUBLISH_AT: '2027-02-01T09:00:00+09:00'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: 日付を確かめる（予約の回は、対象の日だけ動く）
+        if: github.event_name == 'schedule'
+        run: |
+          today=$(TZ=Asia/Tokyo date +%F)
+          echo "today(JST)=$today"
+          if [ "$today" != "$PUBLISH_DAY" ]; then
+            echo "対象の日ではないので、何もしない"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: 掲載案を取り込めるか確かめる
+        if: env.SKIP != '1'
+        run: |
+          git config user.name "arai-toshifumi"
+          git config user.email "arai-toshifumi@users.noreply.github.com"
+          git fetch origin "$BRANCH"
+          if git merge-base --is-ancestor "origin/$BRANCH" HEAD; then
+            echo "すでに取り込み済み"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          git merge --no-ff "origin/$BRANCH" -m "feat: モコ鈴蘭台店の蓄電池・太陽光発電設備を掲載（2027-02-01 公開）"
+          grep -q 'id="news-power"' news/index.html
+          grep -q 'id="power"' stores/suzurandai/index.html
+          grep -q 'id="power"' community-disaster/infrastructure/index.html
+          test -f assets/img/power-diagram-2026-12.webp
+          git log --oneline -3
+
+      - name: 9:00（日本時間）まで待つ（予約の回だけ）
+        if: env.SKIP != '1' && github.event_name == 'schedule'
+        run: |
+          target=$(date -d "$PUBLISH_AT" +%s)
+          now=$(date +%s)
+          wait=$((target - now))
+          echo "wait=${wait}s"
+          if [ "$wait" -gt 0 ] && [ "$wait" -lt 3000 ]; then sleep "$wait"; fi
+
+      - name: 公開する
+        if: env.SKIP != '1' && (github.event_name == 'schedule' || inputs.dry_run == false)
+        run: |
+          git push origin HEAD:main
+          gh workflow run static.yml --ref main
+
+      - name: 公開されたか確かめる
+        if: env.SKIP != '1' && (github.event_name == 'schedule' || inputs.dry_run == false)
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --compressed "https://www.nishinomiyamoko.net/news/?t=$(date +%s)" | grep -q 'id="news-power"'; then
+              echo "公開を確認（$(TZ=Asia/Tokyo date '+%F %T') 日本時間）"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "10分たっても、公開中のお知らせに記事が出ていない"
+          exit 1
