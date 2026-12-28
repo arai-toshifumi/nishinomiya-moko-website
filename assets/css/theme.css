@@ -4579,12 +4579,33 @@ body {
     margin-top: 28px;
 }
 
+/* しくみの図（PC は横長・スマホは縦長の画像に切り替える） */
+.power-card-diagram {
+    margin: 0;
+    border-bottom: 1px solid var(--paper-line);
+}
+
+.power-card-diagram img,
+.power-diagram img {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+/* お知らせの記事の中の図 */
+.power-diagram {
+    margin: 8px 0 24px;
+    border: 1px solid var(--paper-line);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
 .power-card-photos {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 2px;
     background: #ffffff;
-    border-bottom: 1px solid var(--paper-line);
+    border-top: 1px solid var(--paper-line);
 }
 
 .power-card-photos figure {
